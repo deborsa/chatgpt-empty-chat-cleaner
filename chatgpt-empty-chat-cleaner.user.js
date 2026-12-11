@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         ChatGPT – Leere Chats bereinigen
 // @namespace    local.chatgpt.cleanup
-// @version      1.1.0
+// @version      1.1.1
+// @updateURL    https://raw.githubusercontent.com/deborsa/chatgpt-empty-chat-cleaner/main/chatgpt-empty-chat-cleaner.user.js
+// @downloadURL  https://raw.githubusercontent.com/deborsa/chatgpt-empty-chat-cleaner/main/chatgpt-empty-chat-cleaner.user.js
 // @description  Prüft New Chats auf Nachrichten und bietet eine bestätigte Löschung an.
 // @match        https://chatgpt.com/*
 // @grant        GM_registerMenuCommand
