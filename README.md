@@ -25,3 +25,7 @@ Violentmonkey / Tampermonkey userscript for removing empty ChatGPT conversations
 
 - **1.1.0** — Replace floating button with Tampermonkey menu command; progress in browser console.
 - **1.0.0** — Initial cleaner with floating button.
+
+## License
+
+Licensed under the [MIT License](LICENSE).
