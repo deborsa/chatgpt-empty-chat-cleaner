@@ -1,10 +1,10 @@
 // ==UserScript==
-// @name         ChatGPT – Leere Chats bereinigen
+// @name         ChatGPT Empty Chat Cleaner
 // @namespace    local.chatgpt.cleanup
-// @version      1.1.1
+// @version      1.1.2
 // @updateURL    https://raw.githubusercontent.com/deborsa/chatgpt-empty-chat-cleaner/main/chatgpt-empty-chat-cleaner.user.js
 // @downloadURL  https://raw.githubusercontent.com/deborsa/chatgpt-empty-chat-cleaner/main/chatgpt-empty-chat-cleaner.user.js
-// @description  Prüft New Chats auf Nachrichten und bietet eine bestätigte Löschung an.
+// @description  Finds empty ChatGPT conversations and deletes them after confirmation.
 // @match        https://chatgpt.com/*
 // @grant        GM_registerMenuCommand
 // @run-at       document-idle
@@ -33,7 +33,7 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 (() => {
   'use strict';
   if (window.top !== window.self) return;
-  const titles = new Set(['new chat', 'neuer chat']);
+  const titles = new Set(['New chat', 'Neuer Chat']);
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   let busy = false;
@@ -69,48 +69,48 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
     let deleted = 0, skipped = 0;
     try {
       const session = await fetch('/api/auth/session', {credentials:'same-origin'});
-      if (!session.ok) throw new Error('Sitzung nicht verfügbar');
+      if (!session.ok) throw new Error('ChatGPT session unavailable');
       const token = (await session.json()).accessToken;
-      if (!token) throw new Error('Kein Sitzungstoken verfügbar');
+      if (!token) throw new Error('No session token available');
       const candidates = new Map();
       let offset = 0;
       const seen = new Set();
       while (true) {
-        console.info(`Chats durchsuchen (${offset}) …`);
+        console.info(`Scanning chats (${offset}) …`);
         const page = await api(`conversations?offset=${offset}&limit=100&order=updated`, token);
-        if (!Array.isArray(page?.items)) throw new Error('Unbekanntes Listenformat');
+        if (!Array.isArray(page?.items)) throw new Error('Unexpected conversation list format');
         if (!page.items.length) break;
         for (const c of page.items) {
-          if (!uuid.test(c.id) || seen.has(c.id)) throw new Error('Chatliste hat sich verändert oder unbekanntes Format');
+          if (!uuid.test(c.id) || seen.has(c.id)) throw new Error('The conversation list changed or has an unexpected format');
           seen.add(c.id);
-          if (titles.has(String(c.title).trim().toLowerCase()) && !c.is_archived && !c.gizmo_id && !c.project_id) candidates.set(c.id, c);
+          if (titles.has(c.title) && !c.is_archived && !c.gizmo_id && !c.project_id) candidates.set(c.id, c);
         }
         offset += page.items.length;
         if (typeof page.total === 'number' && offset >= page.total) break;
-        if (offset > 50000) throw new Error('Sicherheitslimit erreicht');
+        if (offset > 50000) throw new Error('Safety limit reached');
         await sleep(250);
       }
       const verified = [];
       for (const [id] of candidates) {
-        console.info(`Leere Chats prüfen (${verified.length} gefunden) …`);
+        console.info(`Checking for empty chats (${verified.length} found) …`);
         if (location.pathname.includes(id)) { skipped++; continue; }
         const c = await api(`conversation/${id}`, token);
-        if (titles.has(String(c.title).trim().toLowerCase()) && !c.is_archived && !c.gizmo_id && !c.project_id && empty(c)) verified.push(id); else skipped++;
+        if (titles.has(c.title) && !c.is_archived && !c.gizmo_id && !c.project_id && empty(c)) verified.push(id); else skipped++;
         await sleep(250);
       }
-      if (!verified.length) { alert(`Keine eindeutig leeren Chats gefunden. ${skipped} Kandidaten übersprungen.`); return; }
-      if (!confirm(`${verified.length} eindeutig leere Chats gefunden.\n${skipped} Kandidaten übersprungen.\n\nDiese Chats unwiderruflich löschen?`)) return;
+      if (!verified.length) { alert(`No verified empty chats found. Skipped ${skipped} candidates.`); return; }
+      if (!confirm(`Verified empty chats: ${verified.length}.\nSkipped candidates: ${skipped}.\n\nPermanently delete these chats?`)) return;
       for (const id of verified) {
-        console.info(`Löschen (${deleted}/${verified.length}) …`);
+        console.info(`Deleting (${deleted}/${verified.length}) …`);
         const c = await api(`conversation/${id}`, token);
-        if (location.pathname.includes(id) || !titles.has(String(c.title).trim().toLowerCase()) || c.is_archived || c.gizmo_id || c.project_id || !empty(c)) { skipped++; continue; }
+        if (location.pathname.includes(id) || !titles.has(c.title) || c.is_archived || c.gizmo_id || c.project_id || !empty(c)) { skipped++; continue; }
         await api(`conversation/${id}`, token, {method:'PATCH', body:JSON.stringify({is_visible:false})});
         deleted++;
         await sleep(350);
       }
-      alert(`${deleted} Chats gelöscht. ${skipped} übersprungen. Bitte Seite neu laden.`);
-    } catch(e) { alert(`Bereinigung gestoppt: ${e.message}\nBereits gelöscht: ${deleted}.`); }
+      alert(`Deleted: ${deleted}. Skipped: ${skipped}. Reload the page to refresh your chat list.`);
+    } catch(e) { alert(`Cleanup stopped: ${e.message}\nAlready deleted: ${deleted}.`); }
     finally { busy = false; }
   }
-  GM_registerMenuCommand('Leere Chats bereinigen', cleanup);
+  GM_registerMenuCommand('Clean up empty chats', cleanup);
 })();

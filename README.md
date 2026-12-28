@@ -1,31 +1,30 @@
 # ChatGPT Empty Chat Cleaner
 
-Violentmonkey / Tampermonkey userscript for removing empty ChatGPT conversations titled New Chat or Neuer Chat.
+A Violentmonkey and Tampermonkey userscript that finds empty ChatGPT conversations and asks before deleting them.
 
-## Installation
+## Installation and use
 
 1. Install Violentmonkey or Tampermonkey in your browser.
-2. Open `chatgpt-empty-chat-cleaner.user.js` in this repository and copy its raw source into a new Tampermonkey script (or replace the existing version).
-3. Save and reload chatgpt.com.
-4. Open the Tampermonkey extension menu and select **Leere Chats bereinigen**.
-5. Review the count and confirm deletion. Reload the page afterward.
+2. [Install the userscript from GitHub](https://raw.githubusercontent.com/deborsa/chatgpt-empty-chat-cleaner/main/chatgpt-empty-chat-cleaner.user.js) and reload ChatGPT.
+3. Open your userscript manager's menu and select **Clean up empty chats**.
+4. Review the count and confirm to permanently delete the eligible chats. Reload ChatGPT to refresh the chat list.
 
-## Safety and limitations
+Enable script updates in your userscript manager to receive new versions from GitHub.
 
-- Checks conversation contents, not just titles, and checks again before deletion.
-- Skips the currently open conversation and recognized archived or project conversations.
-- Stops on unexpected API errors. Deletions already performed cannot be undone by this script.
-- Uses undocumented ChatGPT endpoints and the current browser session. No credentials are embedded or sent to third parties.
-- Internal API changes may break the script. Avoid editing candidate chats in other tabs while cleaning.
-- The repository is public. [Install the userscript directly](https://raw.githubusercontent.com/deborsa/chatgpt-empty-chat-cleaner/main/chatgpt-empty-chat-cleaner.user.js). Version 1.1.1 and later include automatic update URLs. Enable updates in your userscript manager.
+## Eligible chats and limitations
+
+- The stored title must match `New chat` or `Neuer Chat` exactly, including capital letters and spacing.
+- The script checks whether each candidate is empty and checks again immediately before deletion. It skips the currently open chat and recognized archived or project chats.
+- The script uses undocumented ChatGPT endpoints with your current session. It sends no credentials to third parties. Internal API changes may break it.
+- Cleanup stops on unexpected errors. Deletions are permanent. Avoid editing candidate chats in other tabs while cleanup runs.
 
 ## Version history
 
+- **1.1.2** — English interface and exact matching of stored conversation titles.
 - **1.1.1** — Enable automatic updates from GitHub.
-
-- **1.1.0** — Replace floating button with Tampermonkey menu command; progress in browser console.
-- **1.0.0** — Initial cleaner with floating button.
+- **1.1.0** — Replace the floating button with a userscript menu command and show progress in the browser console.
+- **1.0.0** — Initial cleaner with a floating button.
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](https://github.com/deborsa/chatgpt-empty-chat-cleaner/blob/main/LICENSE).
