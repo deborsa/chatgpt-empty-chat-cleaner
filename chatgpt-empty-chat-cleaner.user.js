@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Empty Chat Cleaner
 // @namespace    local.chatgpt.cleanup
-// @version      1.1.2
+// @version      1.1.3
 // @updateURL    https://raw.githubusercontent.com/deborsa/chatgpt-empty-chat-cleaner/main/chatgpt-empty-chat-cleaner.user.js
 // @downloadURL  https://raw.githubusercontent.com/deborsa/chatgpt-empty-chat-cleaner/main/chatgpt-empty-chat-cleaner.user.js
 // @description  Finds empty ChatGPT conversations and deletes them after confirmation.
@@ -37,13 +37,22 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   let busy = false;
-  async function api(path, token, options = {}) {
-    const r = await fetch('/backend-api/' + path, {
-      ...options, credentials: 'same-origin',
-      headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...options.headers}
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status} (${path})`);
-    return r.status === 204 ? null : r.json();
+  // Retries rate limits and server errors. A retry is dropped if stillAllowed() resolves to false.
+  async function api(path, token, options = {}, stillAllowed) {
+    for (let attempt = 0; ; attempt++) {
+      const r = await fetch('/backend-api/' + path, {
+        ...options, credentials: 'same-origin', signal: AbortSignal.timeout(30000),
+        headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...options.headers}
+      });
+      if (r.ok) return r.status === 204 ? null : r.json();
+      if ((r.status !== 429 && r.status < 500) || attempt >= 3) {
+        throw Object.assign(new Error(`HTTP ${r.status} (${path})`), {status: r.status});
+      }
+      const after = r.headers.get('Retry-After') ?? '';
+      const asked = /^\d+$/.test(after) ? after * 1000 : Date.parse(after) - Date.now();
+      await sleep(Math.min(Math.max(1000 * 2 ** attempt, asked || 0), 30000));
+      if (stillAllowed && !await stillAllowed()) return {success: false};
+    }
   }
   // Fail closed: only a root placeholder and/or an empty hidden system node.
   function empty(c) {
@@ -68,7 +77,7 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
     busy = true;
     let deleted = 0, skipped = 0;
     try {
-      const session = await fetch('/api/auth/session', {credentials:'same-origin'});
+      const session = await fetch('/api/auth/session', {credentials:'same-origin', signal: AbortSignal.timeout(30000)});
       if (!session.ok) throw new Error('ChatGPT session unavailable');
       const token = (await session.json()).accessToken;
       if (!token) throw new Error('No session token available');
@@ -80,13 +89,15 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
         const page = await api(`conversations?offset=${offset}&limit=100&order=updated`, token);
         if (!Array.isArray(page?.items)) throw new Error('Unexpected conversation list format');
         if (!page.items.length) break;
+        const known = seen.size;
         for (const c of page.items) {
-          if (!uuid.test(c.id) || seen.has(c.id)) throw new Error('The conversation list changed or has an unexpected format');
+          if (!uuid.test(c.id)) throw new Error('The conversation list has an unexpected format');
+          if (seen.has(c.id)) continue;
           seen.add(c.id);
           if (titles.has(c.title) && !c.is_archived && !c.gizmo_id && !c.project_id) candidates.set(c.id, c);
         }
+        if (seen.size === known) throw new Error('The conversation list does not advance');
         offset += page.items.length;
-        if (typeof page.total === 'number' && offset >= page.total) break;
         if (offset > 50000) throw new Error('Safety limit reached');
         await sleep(250);
       }
@@ -94,18 +105,31 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
       for (const [id] of candidates) {
         console.info(`Checking for empty chats (${verified.length} found) …`);
         if (location.pathname.includes(id)) { skipped++; continue; }
-        const c = await api(`conversation/${id}`, token);
-        if (titles.has(c.title) && !c.is_archived && !c.gizmo_id && !c.project_id && empty(c)) verified.push(id); else skipped++;
+        try {
+          const c = await api(`conversation/${id}`, token);
+          if (titles.has(c.title) && !c.is_archived && !c.gizmo_id && !c.project_id && empty(c)) verified.push(id); else skipped++;
+        } catch(e) {
+          if (e.status !== 404) throw e;
+          skipped++;
+        }
         await sleep(250);
       }
       if (!verified.length) { alert(`No verified empty chats found. Skipped ${skipped} candidates.`); return; }
       if (!confirm(`Verified empty chats: ${verified.length}.\nSkipped candidates: ${skipped}.\n\nPermanently delete these chats?`)) return;
       for (const id of verified) {
         console.info(`Deleting (${deleted}/${verified.length}) …`);
-        const c = await api(`conversation/${id}`, token);
-        if (location.pathname.includes(id) || !titles.has(c.title) || c.is_archived || c.gizmo_id || c.project_id || !empty(c)) { skipped++; continue; }
-        await api(`conversation/${id}`, token, {method:'PATCH', body:JSON.stringify({is_visible:false})});
-        deleted++;
+        const deletable = async () => {
+          const c = await api(`conversation/${id}`, token);
+          return !(location.pathname.includes(id) || !titles.has(c.title) || c.is_archived || c.gizmo_id || c.project_id || !empty(c));
+        };
+        try {
+          if (!await deletable()) { skipped++; continue; }
+          const result = await api(`conversation/${id}`, token, {method:'PATCH', body:JSON.stringify({is_visible:false})}, deletable);
+          if (result?.success === false) skipped++; else deleted++;
+        } catch(e) {
+          if (e.status !== 404) throw e;
+          skipped++;
+        }
         await sleep(350);
       }
       alert(`Deleted: ${deleted}. Skipped: ${skipped}. Reload the page to refresh your chat list.`);
