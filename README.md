@@ -14,7 +14,7 @@ Enable script updates in your userscript manager to receive new versions from Gi
 ## Eligible chats and limitations
 
 - The stored title must match `New chat` or `Neuer Chat` exactly, including capital letters and spacing.
-- The script checks whether each candidate is empty and checks again immediately before deletion. It skips the currently open chat and recognized archived or project chats.
+- The script checks whether each candidate is empty and checks again immediately before deletion. It skips the currently open chat and recognized archived, project or custom GPT chats.
 - The script uses undocumented ChatGPT endpoints with your current session. It sends no credentials to third parties. Internal API changes may break it.
 - Cleanup stops on unexpected errors. Deletions are permanent. Avoid editing candidate chats in other tabs while cleanup runs.
 
